@@ -1,0 +1,271 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2580
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fswiss\fcharset0 Helvetica;\f1\fnil\fcharset0 AppleColorEmoji;}
+{\colortbl;\red255\green255\blue255;}
+{\*\expandedcolortbl;;}
+\margl1440\margr1440\vieww11520\viewh8400\viewkind0
+\pard\tx720\tx1440\tx2160\tx2880\tx3600\tx4320\tx5040\tx5760\tx6480\tx7200\tx7920\tx8640\pardirnatural\partightenfactor0
+
+\f0\fs24 \cf0 from flask import Flask, request, jsonify, render_template_string\
+\
+app = Flask(__name__)\
+\
+complaints = []\
+\
+# 
+\f1 \uc0\u55358 \u56800 
+\f0  AI + Assignment\
+def analyze_and_assign(text):\
+    text = text.lower()\
+\
+    if "garbage" in text:\
+        return "Garbage", "Cleaner Team A"\
+    elif "water" in text:\
+        return "Water", "Maintenance Team B"\
+    elif "road" in text:\
+        return "Road", "Repair Team C"\
+    else:\
+        return "General", "Support Team"\
+\
+HTML = """\
+<!DOCTYPE html>\
+<html>\
+<head>\
+<title>Civic Dashboard</title>\
+<meta name="viewport" content="width=device-width, initial-scale=1.0">\
+\
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>\
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>\
+\
+<style>\
+body \{ font-family: system-ui; background:#f4f6f8; margin:0; \}\
+header \{ background:#1f2937; color:white; padding:15px; display:flex; justify-content:space-between; \}\
+\
+.container \{ max-width:1100px; margin:auto; padding:20px; \}\
+\
+.grid \{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; \}\
+.card \{ background:white; padding:15px; text-align:center; border-radius:8px; \}\
+\
+.form, .list \{ background:white; padding:15px; margin-top:20px; border-radius:8px; \}\
+\
+button \{ padding:8px 12px; background:#1f2937; color:white; border:none; margin-top:5px; \}\
+\
+.issue \{ border-bottom:1px solid #eee; padding:10px 0; \}\
+\
+.status \{ font-size:12px; padding:3px 6px; border-radius:4px; \}\
+.pending \{ background:orange; \}\
+.progress \{ background:blue; color:white; \}\
+.done \{ background:green; color:white; \}\
+\
+img \{ width:100%; max-width:200px; margin-top:5px; border-radius:6px; \}\
+\
+#map \{ height:300px; margin-top:20px; border-radius:8px; \}\
+</style>\
+</head>\
+\
+<body>\
+\
+<header>\
+<h2>Civic Issue Dashboard</h2>\
+<span id="user">Guest</span>\
+</header>\
+\
+<div class="container">\
+\
+<div class="grid">\
+<div class="card"><h3 id="total">0</h3>Total</div>\
+<div class="card"><h3 id="pending">0</h3>Pending</div>\
+<div class="card"><h3 id="resolved">0</h3>Resolved</div>\
+</div>\
+\
+<div class="form">\
+<h3>Report Issue</h3>\
+\
+<input id="name" placeholder="Enter your name">\
+\
+<textarea id="desc" placeholder="Describe issue"></textarea>\
+\
+<button onclick="getLocation()">Get Location</button>\
+<p id="loc">Not fetched</p>\
+\
+<!-- Camera -->\
+<button onclick="startCamera()">Open Camera</button>\
+<video id="video" autoplay style="display:none"></video>\
+<button onclick="capture()">Capture</button>\
+\
+<!-- Upload -->\
+<input type="file" id="fileInput" accept="image/*">\
+\
+<canvas id="canvas" style="display:none"></canvas>\
+\
+<button onclick="submit()">Submit</button>\
+</div>\
+\
+<div id="map"></div>\
+\
+<div class="list">\
+<h3>All Complaints</h3>\
+<div id="issues"></div>\
+</div>\
+\
+</div>\
+\
+<script>\
+let locationData=null;\
+let stream=null;\
+let map = L.map('map').setView([20,78], 5);\
+L.tileLayer('https://\{s\}.tile.openstreetmap.org/\{z\}/\{x\}/\{y\}.png').addTo(map);\
+\
+function getLocation()\{\
+navigator.geolocation.getCurrentPosition(pos=>\{\
+locationData=\{lat:pos.coords.latitude,lng:pos.coords.longitude\};\
+document.getElementById("loc").innerText="Location captured";\
+\
+map.setView([locationData.lat, locationData.lng], 13);\
+L.marker([locationData.lat, locationData.lng]).addTo(map);\
+\});\
+\}\
+\
+async function startCamera()\{\
+stream = await navigator.mediaDevices.getUserMedia(\{video:true\});\
+video.srcObject = stream;\
+video.style.display="block";\
+\}\
+\
+function capture()\{\
+let canvas=document.getElementById("canvas");\
+let ctx=canvas.getContext("2d");\
+\
+canvas.width=video.videoWidth;\
+canvas.height=video.videoHeight;\
+ctx.drawImage(video,0,0);\
+\
+canvas.style.display="block";\
+stream.getTracks().forEach(t=>t.stop());\
+\}\
+\
+async function submit()\{\
+let desc=document.getElementById("desc").value;\
+let name=document.getElementById("name").value;\
+let file=document.getElementById("fileInput").files[0];\
+let canvas=document.getElementById("canvas");\
+\
+if(!desc || !locationData)\{\
+alert("Fill all fields");\
+return;\
+\}\
+\
+let image=null;\
+\
+if(canvas.style.display==="block")\{\
+image=canvas.toDataURL();\
+\}\
+else if(file)\{\
+let reader=new FileReader();\
+reader.onload=e=>\{\
+send(name,desc,locationData,e.target.result);\
+\};\
+reader.readAsDataURL(file);\
+return;\
+\}\
+\
+send(name,desc,locationData,image);\
+\}\
+\
+async function send(name,desc,loc,image)\{\
+await fetch("/submit",\{\
+method:"POST",\
+headers:\{"Content-Type":"application/json"\},\
+body:JSON.stringify(\{\
+name:name,\
+description:desc,\
+lat:loc.lat,\
+lng:loc.lng,\
+image:image\
+\})\
+\});\
+\
+load();\
+\}\
+\
+function load()\{\
+fetch("/get")\
+.then(res=>res.json())\
+.then(data=>\{\
+let issuesDiv=document.getElementById("issues");\
+issuesDiv.innerHTML="";\
+\
+let pending=0,resolved=0;\
+\
+data.forEach((item,i)=>\{\
+if(item.status==="Pending") pending++;\
+if(item.status==="Resolved") resolved++;\
+\
+issuesDiv.innerHTML+=`\
+<div class="issue">\
+<b>$\{item.name\}</b>: $\{item.description\}<br>\
+Category: $\{item.category\}<br>\
+Assigned: $\{item.assigned\}<br>\
+\
+<span class="status $\{item.status==='Pending'?'pending':\
+item.status==='In Progress'?'progress':'done'\}">\
+$\{item.status\}\
+</span><br>\
+\
+$\{item.image ? `<img src="$\{item.image\}">` : ""\}\
+\
+<button onclick="updateStatus($\{i\})">Next Step</button>\
+</div>\
+`;\
+\});\
+\
+document.getElementById("total").innerText=data.length;\
+document.getElementById("pending").innerText=pending;\
+document.getElementById("resolved").innerText=resolved;\
+\});\
+\}\
+\
+function updateStatus(i)\{\
+fetch("/update/"+i).then(()=>load());\
+\}\
+\
+load();\
+</script>\
+\
+</body>\
+</html>\
+"""\
+\
+@app.route("/")\
+def home():\
+    return render_template_string(HTML)\
+\
+@app.route("/submit", methods=["POST"])\
+def submit():\
+    data = request.json\
+    category, assigned = analyze_and_assign(data["description"])\
+\
+    complaints.append(\{\
+        "name": data["name"],\
+        "description": data["description"],\
+        "lat": data["lat"],\
+        "lng": data["lng"],\
+        "category": category,\
+        "assigned": assigned,\
+        "status": "Pending",\
+        "image": data.get("image")\
+    \})\
+\
+    return jsonify(\{"msg":"ok"\})\
+\
+@app.route("/get")\
+def get():\
+    return jsonify(complaints)\
+\
+@app.route("/update/<int:i>")\
+def update(i):\
+    flow=["Pending","In Progress","Resolved"]\
+    cur=complaints[i]["status"]\
+    complaints[i]["status"]=flow[(flow.index(cur)+1)%3]\
+    return jsonify(\{"msg":"updated"\})\
+\
+app.run(host="0.0.0.0", port=5000)}
